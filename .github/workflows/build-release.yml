@@ -60,8 +60,8 @@ jobs:
           path: ${{ steps.package.outputs.zip }}
           if-no-files-found: error
 
-  build-wine:
-    name: Build (MinGW cross, Wine runtime scripts)
+  build-proton:
+    name: Build (MinGW cross, dwproton runtime scripts)
     runs-on: ubuntu-latest
 
     steps:
@@ -75,24 +75,26 @@ jobs:
             cmake ninja-build g++-mingw-w64-x86-64
 
       - name: Build
-        run: ./scripts/build-wine.sh
+        run: ./scripts/build-proton.sh
 
       - name: Shell syntax
         run: |
-          bash -n wine/zzz-touch-unlocker
-          bash -n wine/zzz-touch-selftest.sh
-          bash -n scripts/build-wine.sh
+          bash -n proton/zzz-touch-unlocker
+          bash -n proton/prefix-session.sh
+          bash -n proton/zzz-touch-selftest.sh
+          bash -n scripts/build-proton.sh
+          bash -n scripts/check-dwproton-touch.sh
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zzz-touch-unlocker-wine64
-          path: dist/wine/
+          name: zzz-touch-unlocker-proton64
+          path: dist/proton/
           if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/v')
-    needs: [build, build-wine]
+    needs: [build, build-proton]
     runs-on: ubuntu-latest
     permissions:
       contents: write

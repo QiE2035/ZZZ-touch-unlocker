@@ -12,9 +12,9 @@
 namespace zzz::touch {
 namespace {
 
-// Wine attach path: the wrapper cannot pass ZZZ_TOUCH_MODE into an already
-// running game, so it drops the mode next to the hook DLL and the hook picks it
-// up from there. Returns false when the file is absent or malformed.
+// Proton/dwproton attach path: the wrapper cannot pass ZZZ_TOUCH_MODE into an
+// already running game, so it drops the mode next to the hook DLL and the hook
+// picks it up from there. Returns false when the file is absent or malformed.
 bool ReadModeFile(const std::wstring& unlocker_dir, wchar_t* mode) {
     std::wstring path = unlocker_dir;
     if (!path.empty() && path.back() != L'\\' && path.back() != L'/') {
@@ -45,7 +45,7 @@ bool ReadModeFile(const std::wstring& unlocker_dir, wchar_t* mode) {
     return false;
 }
 
-std::string WineVersionForLog() {
+std::string HostVersionForLog() {
     const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
     using WineGetVersionFn = const char*(__cdecl*)();
     auto fn = ntdll ? reinterpret_cast<WineGetVersionFn>(
@@ -109,8 +109,8 @@ void Run(const std::wstring& unlocker_dir) {
     }
     const bool mobile = mode[0] == L'1';
     const int layout = mobile ? 1 : 2;  // Game enum: Mobile=1, PC=2.
-    LOG_INFO("NTR_HOST wine=%s modeSource=%s dllDir=%ls",
-             WineVersionForLog().c_str(), modeSource, unlocker_dir.c_str());
+    LOG_INFO("NTR_HOST proton=%s modeSource=%s dllDir=%ls",
+             HostVersionForLog().c_str(), modeSource, unlocker_dir.c_str());
     LOG_INFO("NTR_MODE mode=%d target=%s liveLayoutPlatform=%d",
              mobile ? 1 : 0, mobile ? "MOBILE" : "DESKTOP", layout);
     const bool inputArmed = !mobile || zzz::legacy::ArmEarlyRestore();

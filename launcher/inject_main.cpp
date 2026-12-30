@@ -2,7 +2,7 @@
 //
 // Attach-mode injector. The Windows launcher creates the game suspended and
 // injects before the first instruction runs. That ordering is impossible under
-// Wine (see wine/README.md): every launcher-side wineserver client loads
+// Wine/Proton (see proton/README.md): every launcher-side prefix client loads
 // zzz-touch-hook.dll first, which makes HoYoKProtect see a foreign client
 // before the game and terminate it silently after ~5 s.
 //
@@ -133,12 +133,12 @@ int wmain(int argc, wchar_t** argv) {
         opt.dll = zzz::inject::JoinPath(zzz::inject::ExeDir(),
                                        L"zzz-touch-hook.dll");
     }
-    // The Wine wrapper passes Z:\ paths; a raw unix path is converted so manual
-    // invocations inside `wine cmd` also work.
+    // The Proton wrapper passes Z:\ paths; a raw unix path is converted so
+    // manual invocations inside the Wine runtime also work.
     opt.dll = zzz::inject::NormalizeDllPath(opt.dll);
 
     if (!opt.quiet) {
-        wprintf(L"zzz-touch-inject (wine=%hs)\n",
+        wprintf(L"zzz-touch-inject (proton=%hs)\n",
                 zzz::inject::WineVersion().empty()
                     ? "native"
                     : zzz::inject::WineVersion().c_str());

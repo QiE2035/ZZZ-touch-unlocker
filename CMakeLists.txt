@@ -1,10 +1,10 @@
 # =============================================================================
 # zzz-touch-unlocker — runtime-only native touch + mobile UI restore
 #
-# Native (MSVC / MinGW-w64) and Wine (MinGW-w64 cross build) targets share the
-# same sources. Wine support only changes how the hook reaches the game:
+# Native (MSVC / MinGW-w64) and Proton (MinGW-w64 cross build) targets share the
+# same sources. Proton support only changes how the hook reaches the game:
 #   native  zzz-touch-unlocker.exe  create suspended -> inject -> resume
-#   wine    wine/zzz-touch-unlocker game first       -> zzz-touch-inject.exe
+#   proton  proton/zzz-touch-unlocker game first     -> zzz-touch-inject.exe
 # =============================================================================
 
 cmake_minimum_required(VERSION 3.20)
@@ -34,7 +34,7 @@ else()
 endif()
 
 # MinGW: link the C++ runtime statically so the DLL and the tools can be copied
-# into a Wine prefix without shipping libstdc++-6.dll / libgcc_s_seh-1.dll.
+# into a Proton prefix without shipping libstdc++-6.dll / libgcc_s_seh-1.dll.
 if(MINGW)
     add_link_options(-static -static-libgcc -static-libstdc++)
 endif()
@@ -65,7 +65,7 @@ target_include_directories(zzz_inject PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/launche
 target_link_libraries(zzz_inject PUBLIC kernel32)
 
 # -----------------------------------------------------------------------------
-# Windows launcher (native only, refuses to run under Wine)
+# Windows launcher (native only, refuses to run under Wine/Proton)
 # -----------------------------------------------------------------------------
 add_executable(zzz_touch_unlocker launcher/main.cpp)
 set_target_properties(zzz_touch_unlocker PROPERTIES OUTPUT_NAME "zzz-touch-unlocker")
@@ -75,7 +75,7 @@ if(NOT MSVC)
 endif()
 
 # -----------------------------------------------------------------------------
-# Attach-mode injector (Wine path, also useful on Windows for a running game)
+# Attach-mode injector (Proton path, also useful on Windows for a running game)
 # -----------------------------------------------------------------------------
 add_executable(zzz_touch_inject launcher/inject_main.cpp)
 set_target_properties(zzz_touch_inject PROPERTIES OUTPUT_NAME "zzz-touch-inject")

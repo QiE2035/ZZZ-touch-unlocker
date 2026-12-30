@@ -85,23 +85,6 @@ std::wstring BuildGameCommandLine(const std::wstring& gamePath,
     return command;
 }
 
-std::wstring GetExeDir() {
-    wchar_t path[MAX_PATH]{};
-    GetModuleFileNameW(nullptr, path, MAX_PATH);
-    std::wstring p = path;
-    const auto pos = p.find_last_of(L'\\');
-    return pos == std::wstring::npos ? std::wstring() : p.substr(0, pos);
-}
-
-std::wstring GetDllPath() {
-    return GetExeDir() + L"\\zzz-touch-hook.dll";
-}
-
-bool FileExists(const std::wstring& path) {
-    const DWORD attr = GetFileAttributesW(path.c_str());
-    return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
-}
-
 bool InjectDll(HANDLE process, const std::wstring& dllPath) {
     return zzz::inject::InjectDllByHandle(process, dllPath);
 }
@@ -163,29 +146,30 @@ int wmain(int argc, wchar_t** argv) {
         return 1;
     }
 
-    // This launcher is structurally incompatible with Wine: it creates the
+    // This launcher is structurally incompatible with Wine/Proton: it creates the
     // game suspended and injects from its own process, which makes the
     // unlocker a wineserver client that loads zzz-touch-hook.dll before the
     // game's anti-cheat runs. HoYoKProtect then sees a foreign first client and
-    // the game exits silently. Wine launches go through wine/zzz-touch-unlocker
-    // instead (game first, attach injection second).
+    // the game exits silently. Proton/dwproton launches go through
+    // proton/zzz-touch-unlocker instead (game first, attach injection second).
     if (zzz::inject::IsWine()) {
         const std::string wine = zzz::inject::WineVersion();
-        wprintf(L"ERROR: zzz-touch-unlocker.exe cannot run under Wine (wine=%hs).\n",
+        wprintf(L"ERROR: zzz-touch-unlocker.exe cannot run under Wine/Proton (wine=%hs).\n",
                 wine.c_str());
-        wprintf(L"Wine requires the game to be the first wineserver client:\n");
-        wprintf(L"  wine/zzz-touch-unlocker run -m %d\n", opt.mode);
-        wprintf(L"See wine/README.md for the launch-ordering rules.\n");
+        wprintf(L"Proton/dwproton requires the game to be the first prefix client:\n");
+        wprintf(L"  proton/zzz-touch-unlocker run -m %d\n", opt.mode);
+        wprintf(L"See proton/README.md for the launch-ordering rules.\n");
         return 4;
     }
 
-    const std::wstring dllPath = GetDllPath();
-    if (!FileExists(dllPath)) {
+    const std::wstring dllPath = zzz::inject::JoinPath(zzz::inject::ExeDir(),
+                                                       L"zzz-touch-hook.dll");
+    if (!zzz::inject::FileExists(dllPath)) {
         wprintf(L"DLL not found: %ls\n", dllPath.c_str());
         wprintf(L"Build the project first (scripts\\build.bat).\n");
         return 2;
     }
-    if (!FileExists(opt.game)) {
+    if (!zzz::inject::FileExists(opt.game)) {
         wprintf(L"Game executable not found: %ls\n", opt.game.c_str());
         wprintf(L"Use --game \"...\\ZenlessZoneZero.exe\" to override the default path.\n");
         return 1;

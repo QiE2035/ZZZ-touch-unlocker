@@ -135,20 +135,20 @@ cmake --build build --config Release --parallel
 
 GitHub Actions also builds the project automatically. Pushing a tag such as `v0.1.0` creates a GitHub Release with the Windows x64 package.
 
-## Linux / Wine
+## Linux / Proton (dwproton)
 
-The Windows launcher cannot be used under Wine: it injects into a suspended child process, which makes that child the *second* wine client of the prefix, and the anti-cheat driver never gets its first-client handshake (the game then exits silently after about 5 s).
+The Windows launcher cannot be used under Wine/Proton: it injects into a suspended child process, which makes that child the *second* client of the prefix, and the anti-cheat driver never gets its first-client handshake (the game then exits silently after about 5 s).
 
-`wine/zzz-touch-unlocker` therefore owns the launch order instead:
+`proton/zzz-touch-unlocker` therefore owns the launch order instead and uses the system dwproton:
 
 ```bash
-./scripts/build-wine.sh                 # cross-compile with MinGW (dist/wine/)
-dist/wine/zzz-touch-unlocker run -m 1   # clean prefix -> launch game -> attach hook
+./scripts/build-proton.sh                 # cross-compile with MinGW (dist/proton/)
+dist/proton/zzz-touch-unlocker run -m 1   # clean prefix -> launch game -> attach hook
 ```
 
-It empties the prefix (the game must be the first wine client), starts the game with one wine command, waits for the anti-cheat stage to finish, and only then loads the hook with `zzz-touch-inject.exe`. The mode is handed to the hook through `zzz-touch-mode.txt`, so the attach needs no environment import. `attach`, `clean` and `status` are available as separate subcommands.
+It empties the prefix at `<compat-data>/pfx` (the game must be the first client), starts the game with `dwproton waitforexitandrun`, waits for the anti-cheat stage to finish, and only then loads the hook with `zzz-touch-inject.exe` through the runtime's bundled `wine`. The mode is handed to the hook through `zzz-touch-mode.txt`, written by the injector, so the attach needs no environment import. `attach`, `clean` and `status` are available as separate subcommands.
 
-Configuration is read from the sleepy-launcher `config.json`, so the game path, prefix and runner normally need no flags. Details, log interpretation and troubleshooting: [wine/README.md](wine/README.md). `wine/zzz-touch-selftest.sh` exercises the whole flow against a synthetic window target without the game.
+Defaults are `/usr/bin/dwproton`, runtime root `/usr/share/steam/compatibilitytools.d/dwproton`, and compat data `${XDG_DATA_HOME:-~/.local/share}/proton-pfx/${SteamAppId:-0}`; override them with `ZZZ_DWPROTON`, `ZZZ_PROTON_DIR` and `--prefix`/`ZZZ_COMPAT_DATA`/`STEAM_COMPAT_DATA_PATH`. The game path and edition can still be discovered from sleepy-launcher's `config.json`, but the runtime is never read from that config. Details, log interpretation and troubleshooting: [proton/README.md](proton/README.md). `proton/zzz-touch-selftest.sh` exercises the whole flow against a synthetic window target without the game.
 
 ## How it works
 

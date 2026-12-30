@@ -72,7 +72,7 @@ void WriteToFile(const char* line, size_t len, bool flush) {
 
 void Init(const wchar_t* root_dir) {
     std::call_once(g_initFlag, [&] {
-        // ZZZ_TOUCH_LOG_DIR lets the Wine wrapper collect logs outside the
+        // ZZZ_TOUCH_LOG_DIR lets the Proton wrapper collect logs outside the
         // hook directory (the launcher itself never sets it).
         wchar_t override_dir[MAX_PATH]{};
         const DWORD override_len =

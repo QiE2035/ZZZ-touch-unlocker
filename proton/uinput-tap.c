@@ -1,7 +1,7 @@
 /*
  * uinput-tap -- synthesize one touch contact on a temporary uinput device.
  *
- * Used by scripts/check-wine-touch.sh to drive touch-probe.exe without a human
+ * Used by scripts/check-dwproton-touch.sh to drive touch-probe.exe without a human
  * finger. The device is created for the duration of the tap and destroyed
  * afterwards, so nothing is left behind in the input stack.
  *
@@ -12,7 +12,7 @@
  *
  * Requires write access to /dev/uinput (root, or the `input` group).
  *
- * Build: gcc -O2 -o uinput-tap wine/uinput-tap.c
+ * Build: gcc -O2 -o uinput-tap proton/uinput-tap.c
  */
 #include <linux/uinput.h>
 #include <linux/input.h>

@@ -1,4 +1,4 @@
-// inject.cpp — process lookup, Wine detection and remote LoadLibraryW
+// inject.cpp — process lookup, Proton/Wine detection and remote LoadLibraryW
 // injection. Kept free of any policy: callers decide whether injection is
 // allowed in their environment.
 #include "inject.h"

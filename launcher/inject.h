@@ -1,6 +1,6 @@
 // inject.h — process lookup and DLL injection primitives shared by the
 // Windows launcher (`zzz-touch-unlocker.exe`) and the attach-mode injector
-// (`zzz-touch-inject.exe`, used by the Wine wrapper).
+// (`zzz-touch-inject.exe`, used by the Proton wrapper).
 #pragma once
 
 #include <windows.h>
@@ -13,13 +13,13 @@ namespace zzz::inject {
 // treats the injection as failed.
 constexpr DWORD kDefaultInjectTimeoutMs = 15000;
 
-// Windows path helpers. Under Wine these operate on Z:\ style paths.
+// Windows path helpers. Under Proton/Wine these operate on Z:\ style paths.
 std::wstring ExeDir();
 std::wstring DirOf(const std::wstring& path);
 std::wstring JoinPath(const std::wstring& dir, const std::wstring& name);
 bool FileExists(const std::wstring& path);
 
-// Wine detection: ntdll exports wine_get_version only inside Wine.
+// Proton/Wine detection: ntdll exports wine_get_version only inside the runtime.
 bool IsWine();
 std::string WineVersion();  // empty when not running under Wine
 

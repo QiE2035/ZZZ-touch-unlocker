@@ -1,5 +1,5 @@
 # MinGW-w64 cross toolchain for building the Windows payloads from Linux.
-# Used by scripts/build-wine.sh; the produced binaries run under Wine.
+# Used by scripts/build-proton.sh; the produced binaries run under Proton/dwproton.
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
 
