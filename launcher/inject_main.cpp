@@ -1,13 +1,13 @@
 // inject_main.cpp — zzz-touch-inject.exe
 //
-// Attach-mode injector. The Windows launcher creates the game suspended and
-// injects before the first instruction runs. That ordering is impossible under
-// Wine/Proton (see proton/README.md): every launcher-side prefix client loads
-// zzz-touch-hook.dll first, which makes HoYoKProtect see a foreign client
-// before the game and terminate it silently after ~5 s.
-//
-// This tool is therefore started *after* the game process exists, as a second
-// wineserver client, and injects into the already running game.
+// Attach-mode injector for the Proton flow. The Windows launcher creates the
+// game suspended and injects before the first instruction runs; under Wine the
+// old note called that ordering impossible because of a "first client"
+// anti-cheat rule. That explanation was withdrawn after the 2027-01-01 review
+// (see proton/README.md and CORRECTION_PLAN.md); a Wine helper creating the
+// game suspended under dwproton's steam.exe stub passed the launch stage.
+// The current Proton wrapper still keeps the conservative sequence of letting
+// the game start and then attaching with this tool.
 //
 // Usage:
 //   zzz-touch-inject.exe [--name NAME] [--pid N] [--dll PATH] [--mode 0|1]

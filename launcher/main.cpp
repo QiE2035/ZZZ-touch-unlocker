@@ -146,12 +146,14 @@ int wmain(int argc, wchar_t** argv) {
         return 1;
     }
 
-    // This launcher is structurally incompatible with Wine/Proton: it creates the
-    // game suspended and injects from its own process, which makes the
-    // unlocker a wineserver client that loads zzz-touch-hook.dll before the
-    // game's anti-cheat runs. HoYoKProtect then sees a foreign first client and
-    // the game exits silently. Proton/dwproton launches go through
-    // proton/zzz-touch-unlocker instead (game first, attach injection second).
+    // Kept out of the Proton distribution and refused under Wine/Proton as a
+    // support boundary, not because the old "first wineserver client" theory
+    // held up: the 2027-01-01 review found that, under dwproton's built-in
+    // steam.exe stub, a Wine helper could create the game suspended and resume
+    // it normally (see proton/README.md and CORRECTION_PLAN.md). The native
+    // launcher binary itself has not been re-tested under Wine/Proton; keep
+    // this path disabled until that review is done. Proton users should use
+    // proton/zzz-touch-unlocker.
     if (zzz::inject::IsWine()) {
         const std::string wine = zzz::inject::WineVersion();
         wprintf(L"ERROR: zzz-touch-unlocker.exe cannot run under Wine/Proton (wine=%hs).\n",

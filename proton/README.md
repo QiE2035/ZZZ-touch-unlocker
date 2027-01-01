@@ -13,48 +13,51 @@ Linux 上把 `zzz-touch-hook.dll` 装进已经跑起来的《绝区零》进程�
 | compat data | `${XDG_DATA_HOME:-~/.local/share}/proton-pfx/${SteamAppId:-0}` | `--prefix` / `ZZZ_COMPAT_DATA` / `STEAM_COMPAT_DATA_PATH` |
 | prefix | `<compat data>/pfx` | 随 compat data 推导 |
 
-原生 Windows 的用法（`zzz-touch-unlocker.exe`：挂起创建 → 注入 → 恢复）在 Wine/Proton 下
-**结构上不可用**，原因是启动顺序，不是代码 bug。下面先说清楚原因，再讲怎么用。
+原生 Windows 的用法（`zzz-touch-unlocker.exe`：挂起创建 → 注入 → 恢复）现在故意不放进
+`dist/proton/`，并在检测到 Wine/Proton 时返回退出码 4。这是**支持边界**，不是已证实的
+技术不可能；此前"原生启动器在结构上不可用"的解释已在 2027-01-01 复核后撤回。
 
 ---
 
-## 1. 为什么原生启动器在 Wine/Proton 下不行
+## 1. 启动模型（2027-01-01 复核修订）
 
-HoYoKProtect 的驱动加载路径对 **“谁是这台 wineserver 的第一个客户程序”** 极其敏感：
+**已撤回的旧说法**：旧版本这里声称"HoYoKProtect 只在游戏是 wineserver 第一个客户时加载驱动；
+任何更早的 prefix 客户端（`wine cmd`、helper、原生启动器等）都会让游戏在约 5 秒后
+`NtRaiseHardError 0x50000018` 退出"，并据此认为注入器作为"第二个客户"必致启动失败。
+该因果在复核中无法复现，并被下列反例推翻。
 
-- 只有当**游戏本身是该 prefix 里 wineserver 启动后的第一个客户程序**时，
-  `ZwLoadDriver` 才会真正把保护驱动拉起来（能看到 `winedevice.exe` 被创建、游戏正常进 Unity）。
-- 一旦在此之前有**任何**客户端连上同一台 wineserver（另一个程序、`wine cmd`、
-  甚至只是一个 `wineserver` 客户），驱动就不会被 spawn，游戏随后调用
-  `NtRaiseHardError 0x50000018`，而 Wine 把这个 API 实现成 stub ——
-  于是**没有窗口、没有报错、约 5 秒后进程直接消失**，Unity 连一个字节的日志都不会写。
+复核环境：dwproton 11.0-20、绝区零国服 3.4.0、原神国服 7.3.0（均在全新的临时前缀拷贝上测试，
+真实前缀未参与）。已核实：
 
-已在同族保护（原神 / `HoYoKProtect.sys`）上做过 10 组受控实验确认，其中关键两组：
+- dwproton/Proton 默认会通过自己的内置 `steam.exe` stub 启动目标：Proton 的 run 路径执行
+  `wine c:\windows\system32\steam.exe <target>`，stub `CreateProcess` 目标并等待其直接子进程。
+  当前环境下这类游戏需要进程树里有一个活的 `C:\windows\system32\steam.exe` 祖先进程。
+- 经 dwproton 的合法启动链全部带这个祖先：dwproton 直接启动游戏、先 `wine cmd /c exit`
+  预热 prefix 再经 dwproton 启动、由 Proton stub 拉起的 Wine helper 挂起创建并恢复游戏，
+  均能通过启动阶段。
+- 没有这个祖先的裸运行时 `wine` 启动在原神上约 5 秒失败：`driverError.log` 为
+  `initDriver Failed: Error [4,643,0]`，日志里有 `ZwLoadDriver ... HoYoProtect: c0000355` →
+  `NtRaiseHardError 0x50000018`。
+- 在 Proton `steam.exe` stub 祖先成立时，Wine helper 用
+  `CreateProcessW(CREATE_SUSPENDED)` 创建游戏，提前 `OpenProcess` 拿
+  `VM_READ|VM_WRITE|VM_OPERATION|QUERY_INFORMATION`（0x438）、0x400、0x10043a，
+  做 `VirtualQueryEx`，再 `ResumeThread`：原神三组均通过 40 秒；ZZZ 的挂起创建组也通过。
+  因此"CreateProcessW/挂起创建在 Wine 下必崩"和"提前拿 VM 句柄必崩"均不成立。
 
-| 组 | wineserver 状态 | 结果 |
-|---|---|---|
-| 9 | 清空后冷启动，游戏是第一个客户 | 正常：`winedevice.exe` 出现，DXVK 初始化，进入加载界面 |
-| 10 | 先用 `wine cmd /c exit` 占住 server，再启动游戏 | 5 秒后 `NtRaiseHardError 0x50000018` 退出 |
+| 场景（临时前缀） | 结果 |
+|---|---|
+| ZZZ：先行 `wine cmd /c exit` 再经 dwproton 启动 | 5/5 通过（30 秒观察窗） |
+| ZZZ：冷启动直接经 dwproton | 4/5 通过；1 次 12 秒失败，签名同 `c0000355` + `0x50000018`，原因未查明 |
+| ZZZ：dwproton → Wine helper 挂起创建/恢复 → 游戏 | 通过 45 秒，进入 CEF 初始化 |
+| 原神：dwproton 直接启动 | 通过 40 秒 |
+| 原神：裸运行时 wine 直接启动（无 steam stub 祖先） | 5 秒失败，`initDriver Failed: Error [4,643,0]` |
+| 原神：dwproton → Wine helper，挂起创建 + 提前 VM/Query 句柄 + `VirtualQueryEx` + 恢复 | 三组均通过 40 秒 |
 
-而 `zzz-touch-unlocker.exe` 的工作方式恰好撞在这条规则上：它自己是 prefix 客户，
-注入动作也由它发起，因此**游戏永远是第二个客户**。这不是它在 Wine/Proton 下“跑不起来”，
-而是它把启动顺序搞反了。
-
-> 《绝区零》的游戏目录里同样有 `HoYoKProtect.sys`（约 4 MB）和 `mhypbase.dll`，
-> 属于同一套保护，因此这里按同一条规则处理。
-
-### 结论：换模型，而不是打补丁
-
-|  | 原生 Windows | Proton/dwproton（本目录） |
-|---|---|---|
-| 谁创建进程 | 启动器 `CreateProcessW(CREATE_SUSPENDED)` | 系统 `dwproton waitforexitandrun` 起游戏 |
-| 注入时机 | 进程挂起、第一条指令之前 | 游戏跑起来、保护期结束之后 |
-| 注入者 | 启动器自身 | 运行时 `files/bin/wine` + `zzz-touch-inject.exe`（第二个客户） |
-| 模式传递 | 子进程环境变量 `ZZZ_TOUCH_MODE` | 注入器写入钩子目录下的 `zzz-touch-mode.txt` |
-| 失败表现 | 启动器报错、杀掉挂起进程 | 启动器报“游戏提前退出”、不注入 |
-
-第二种客户在游戏跑起来之后再接入是**安全**的：被测试过的场景里，游戏启动完成后再 attach
-第二个程序，游戏进程不受影响、日志继续正常输出。
+**尚未验证**：真实原生 Windows 启动器二进制在 Wine/Proton 下的行为；真实 hook DLL
+在不同注入时机的效果；旧版本 7.0/7.2 的测量。当前代码仍保持原有启动路径：`clean` 是运行卫生，
+`waitforexitandrun` 仍然正确；等待宽限（默认 6000ms）的旧"反作弊保护期"依据未经证实，
+仅作为 hook 时序的保守等待保留。下一步的代码与测试修正见仓库根目录
+[CORRECTION_PLAN.md](../CORRECTION_PLAN.md)。
 
 ---
 
@@ -64,13 +67,16 @@ HoYoKProtect 的驱动加载路径对 **“谁是这台 wineserver 的第一个�
 zzz-touch-unlocker run
    │
    ├─ 1. clean      运行时 wineserver -k 杀掉该 prefix 的所有客户端，确认清零
+   │                 （运行卫生，不是反作弊硬性要求；--no-clean 可跳过）
    ├─ 2. launch     cd <game dir> && STEAM_COMPAT_DATA_PATH=<compat> SteamAppId=<id> \
-   │                  /usr/bin/dwproton waitforexitandrun ZenlessZoneZero.exe  ← 第一个客户
+   │                  /usr/bin/dwproton waitforexitandrun ZenlessZoneZero.exe
+   │                  （Proton 先启动内置 steam.exe stub，再由它拉起游戏）
    ├─ 3. wait       等游戏镜像被映射（在 /proc 里按 WINEPREFIX=<compat>/pfx 匹配）
-   ├─ 4. guard      等保护期结束，最多 --grace-ms（默认 6000ms）：
-   │                   · winedevice.exe 出现（驱动宿主，保护驱动已加载）
+   ├─ 4. guard      等待启动宽限，最多 --grace-ms（默认 6000ms）：
+   │                   · winedevice.exe 出现
    │                   · 或 Player.log 被本次启动更新（Unity 已开始初始化）
    │                   · 或 grace 到点
+   │                 这是 hook 时序的保守等待；旧"保护期/第二个客户端"解释已撤回
    └─ 5. attach     WINEPREFIX=<compat>/pfx <runtime>/files/bin/wine \
                       zzz-touch-inject.exe --name <game> --dll ... --mode 0|1
                       → 注入器写 zzz-touch-mode.txt，再 LoadLibraryW(钩子)
@@ -82,8 +88,9 @@ zzz-touch-unlocker run
 同理，Linux pid ≠ Windows pid，所以注入器用 Toolhelp 按镜像名找目标（`--name`），
 `--pid` 只在明确知道 Windows 侧 pid 时才用。
 
-第 4 步是这次移植的核心保护：**注入得太早 = 在保护期里当第二个客户 = 游戏自杀**。
-所以先等信号，信号没来就等 grace，然后再注入。
+第 4 步保留为保守的启动宽限。旧文档认为"注入太早 = 在保护期里当第二个客户 = 游戏自杀"，
+2027-01-01 复核未支持该机制；但真实 hook 的早期挂载需要赶在 Unity 初始化之前，
+实际注入时机的取舍仍待真机验证，因此暂不删除该等待或改动默认值。
 
 模式只由 `zzz-touch-inject.exe --mode` 写入 `zzz-touch-mode.txt`；POSIX 启动器不再直接写它。
 钩子侧读取顺序仍是环境变量优先，其次模式文件；日志里会打一行
@@ -91,7 +98,7 @@ zzz-touch-unlocker run
 
 prefix 的进程视图、查找、清理和状态字段集中在 `prefix-session.sh`，接口为
 `session_clients` / `session_find_game` / `session_clean` / `session_status`；
-启动器只负责运行时选择、启动顺序、保护期等待和注入编排。
+启动器只负责运行时选择、启动顺序、启动宽限等待和注入编排。
 
 ---
 
@@ -125,7 +132,7 @@ Wine runner、bin 目录或 prefix；运行时只来自上面的默认路径或�
 # 看检测结果（不改任何东西，建议第一步就跑这个）
 dist/proton/zzz-touch-unlocker status
 
-# 正常启动：清 prefix → 经 dwproton 起游戏 → 等保护期 → 注入
+# 正常启动：清 prefix → 经 dwproton 起游戏 → 等启动宽限 → 注入
 dist/proton/zzz-touch-unlocker run
 
 # 桌面 UI
@@ -150,12 +157,12 @@ dist/proton/zzz-touch-unlocker status --proton-dir ~/path/to/dwproton
 | 选项 | 说明 |
 |---|---|
 | `-m, --mode 0\|1` | 0 = 桌面 UI，1 = 手机 UI（默认 1） |
-| `--grace-ms N` | 保护期最长等待（默认 6000）。注入晚了导致钩子拿不到早期函数，就调小 |
+| `--grace-ms N` | 启动宽限最长等待（默认 6000）。注入晚了导致钩子拿不到早期函数，就调小；不是已证实的反作弊硬性要求 |
 | `--wait-ms N` | 等待游戏进程出现的最长时间（默认 120000） |
 | `--edition china\|global` | 选国服/国际服路径（默认读启动器配置） |
 | `--game / --prefix` | 手工覆盖游戏路径 / compat data |
 | `--proton-dir / --dwproton` | 手工覆盖 Proton 运行时 / dwproton 启动器 |
-| `--no-clean` | 不杀已有 prefix 客户端（**除非你确定 prefix 是干净的**） |
+| `--no-clean` | 不杀已有 prefix 客户端；用于保留/调试已有会话。旧"必须干净否则反作弊不加载"的警告已撤回 |
 | `--no-inject` | 只起游戏，不注入（对比实验用） |
 | `--dry-run` | 只打印将执行的命令 |
 | `--env K=V` | 额外传给游戏的环境变量（可重复，如 `--env MANGOHUD=1`） |
@@ -163,7 +170,7 @@ dist/proton/zzz-touch-unlocker status --proton-dir ~/path/to/dwproton
 `--prefix` 传 compat data 目录（大写的 `pfx/` 的父目录）。如果传的是
 `<compat data>/pfx` 且其中有 `drive_c`，启动器会自动取父目录作为 compat data。
 
-退出码：`0` 成功，`1` 参数/预检失败，`2` 游戏提前退出（多半是保护期被杀），
+退出码：`0` 成功，`1` 参数/预检失败，`2` 游戏提前退出（先查 game.log / Proton 日志确认原因），
 `3` 注入失败，`4` prefix 没清干净。
 
 ### 和启动器的关系
@@ -173,14 +180,14 @@ dist/proton/zzz-touch-unlocker status --proton-dir ~/path/to/dwproton
 （DXVK 由 dwproton 运行时/prefix 提供）。想要启动器那些增强，可以：
 
 ```bash
-dist/proton/zzz-touch-unlocker clean            # 先把 prefix 清空
-sleepy-launcher                                 # 在启动器里点启动（游戏仍是第一个客户）
+dist/proton/zzz-touch-unlocker clean            # 可选：先清理残留进程
+sleepy-launcher                                 # 在启动器里点启动（需确保游戏经 dwproton 启动）
 dist/proton/zzz-touch-unlocker attach           # 进游戏后再补注入
 ```
 
-第二种方式同样安全 —— 前提是**启动器本身那时候不能是 prefix 客户**。启动器是原生 GTK/Qt
-程序，不占 wineserver，所以这个组合是可用的；注意 `attach` 要使用与那次启动相同的
-compat data（`--prefix` 或 `STEAM_COMPAT_DATA_PATH`）。
+旧文档“启动器本身不能是 prefix 客户”的限制同样出自已撤回的 first-client 模型。实际要求是
+游戏经 dwproton/Proton 启动（从而带有内置 `steam.exe` stub 祖先），而 `attach` 要使用与那次
+启动相同的 compat data（`--prefix` 或 `STEAM_COMPAT_DATA_PATH`）。
 
 ---
 
@@ -225,14 +232,18 @@ NTR_READY touchInput=LEGACY_NATIVE liveLayoutPlatform=1 ...
 `--proton-dir DIR` / `ZZZ_PROTON_DIR` 指定包含 `files/bin/wine` 的运行时根目录。
 
 **点完启动，5 秒内没有窗口就退出了**
-保护期里出现了第二个 prefix 客户端。按顺序查：
+先确认游戏是否经过 dwproton/Proton（或带 steam.exe stub 的启动链）启动，并查看 Proton 日志：
+裸运行时 `wine` 缺少 `C:\windows\system32\steam.exe` 祖先进程时，会在约 5 秒内以
+`ZwLoadDriver ... HoYoProtect: c0000355` → `NtRaiseHardError 0x50000018` /
+`initDriver Failed: Error [4,643,0]` 失败。旧文档把原因归为"第二个 prefix 客户端"，
+该结论已在 2027-01-01 复核中撤回。仍可用下面的命令排查残留客户端：
 
 ```bash
 pgrep -af 'wineserver|winedevice'            # 有输出说明 prefix 是“热”的
 dist/proton/zzz-touch-unlocker status        # prefix clients 必须是 none
 ```
 
-`--no-clean` 是个危险开关：用它之前先 `status` 确认 prefix 干净。
+`clean`/`status` 是运行卫生工具，不是反作弊启动条件。
 
 **`injection failed` / `target process not found`**
 国际服/测试服的镜像名不是 `ZenlessZoneZero.exe` 时，用 `--name` 指向真实镜像名：
@@ -256,7 +267,8 @@ dist/proton/zzz-touch-unlocker attach --name ZenlessZoneZero.exe
 
 **钩子写了 `NTR_ABORT early override arm failed`**
 注入太晚，Unity 已经初始化完，早期钩子没挂上。把 `--grace-ms` 调小（比如 `2000`）重试。
-如果一直失败，说明这台机器的保护期本来就长，需要看 `signal:` 那一行是什么触发的。
+如果一直失败，说明 hook 早期挂载所需的时机与当前默认等待不匹配，需要看 `signal:` 那一行
+是什么触发的；旧"反作弊保护期"解释已撤回，这里只是 hook 时序的经验问题。
 
 **注入成功但界面没变**
 `NTR_READY` 里有 `liveLayoutPlatform` 和 `layoutFieldOffset`，对照原生分支的日志确认字段偏移
@@ -271,10 +283,13 @@ dist/proton/zzz-touch-unlocker attach --name ZenlessZoneZero.exe
 
 ## 7. 已知限制
 
-- **实机验证状态**：注入链路（`wineserver` 清理、进程发现、`LoadLibraryW`、钩子自举、
-  模式文件、日志）在系统 dwproton 上可用合成目标跑自测；真机《绝区零》一次完整启动仍需在
-  游戏本体上跑一遍（`status` → `run` → 看 `NTR_READY`）。
-- **`--grace-ms` 是经验值**：默认 6 秒。保护期长度随游戏版本和 Proton 运行时变化，必要时调。
+- **实机验证状态**：2027-01-01 复核已验证 dwproton 可以直接拉起绝区零 3.4.0 主进程并进入
+  CEF 初始化（带 steam stub 祖先，含预热前缀与挂起创建的 Wine helper 场景）；但该轮**没有**
+  在真机上重新跑一遍完整的 `zzz-touch-inject.exe` 注入链路。合成目标自测仍只证明清理、
+  进程发现、`LoadLibraryW`、钩子自举、模式文件与日志可用；真机完整启动仍需
+  `status` → `run` → 看 `NTR_READY`。待办与验收见 [CORRECTION_PLAN.md](../CORRECTION_PLAN.md)。
+- **`--grace-ms` 是经验值**：默认 6 秒。它现在只是启动宽限（旧"反作弊保护期"解释已撤回），
+  主要影响 hook 的挂载时机；真实注入时序待复测。
 - **不改 prefix 本身**：本分支不碰 DXVK 配置、不改 `config.ini`、不写注册表、不动游戏文件；
   唯一写入 compat data 之外的是 `<dll 目录>/zzz-touch-mode.txt` 和日志目录。
   首次启动时由 dwproton 自己初始化 compat data。
@@ -292,7 +307,7 @@ dist/proton/zzz-touch-unlocker attach --name ZenlessZoneZero.exe
 | `launcher/inject_main.cpp` | `zzz-touch-inject.exe` 命令行入口（唯一写模式文件的入口） |
 | `launcher/main.cpp` | 原生启动器（含 Wine/Proton 拒绝分支） |
 | `hook/touch_hook.cpp` | 模式来源：环境变量 → 模式文件；`NTR_HOST proton=` 日志 |
-| `proton/zzz-touch-unlocker` | POSIX 启动器：运行时选择、启动顺序、保护期、注入编排 |
+| `proton/zzz-touch-unlocker` | POSIX 启动器：运行时选择、启动顺序、启动宽限、注入编排 |
 | `proton/prefix-session.sh` | prefix 会话模块：clients / find_game / clean / status |
 | `scripts/build-proton.sh` | MinGW 交叉构建 + 暂存到 `dist/proton` |
 | `scripts/check-dwproton-touch.sh` | 一键跑 `WM_TOUCH` 探针，给当前 dwproton 出 PASS/FAIL |

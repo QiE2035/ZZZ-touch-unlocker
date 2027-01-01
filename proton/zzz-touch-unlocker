@@ -4,17 +4,21 @@
 #
 # Why this exists
 # ---------------
-# HoYoKProtect only loads its kernel driver when the game is the *first* wine
-# client of the prefix. The native Windows launcher (zzz-touch-unlocker.exe)
-# cannot satisfy that: it is itself a wine client and it injects the hook into
-# the game from its own process, so the game is always the second client and
-# exits silently (NtRaiseHardError 0x50000018, no window, ~5 s).
+# Historical note: the old "HoYoKProtect only loads its driver when the game is
+# the first wine client" explanation was withdrawn after the 2027-01-01 review
+# (see proton/README.md and CORRECTION_PLAN.md). In the reviewed environment a
+# live C:\windows\system32\steam.exe ancestor (Proton's built-in stub) is what
+# the games require; early Wine-helper creation and early OpenProcess with VM
+# access did not reproduce the old failure. The native launcher stays excluded
+# from dist/proton as a support boundary, not as a proven technical limit.
 #
-# This wrapper therefore:
-#   1. kills every client of the prefix (fresh wineserver),
-#   2. starts the game as the first client through the system dwproton,
-#   3. waits until the anti-cheat stage is over,
-#   4. injects zzz-touch-hook.dll with zzz-touch-inject.exe as the second client.
+# This wrapper currently:
+#   1. kills every client of the prefix (operational hygiene),
+#   2. starts the game through the system dwproton (which starts its steam.exe
+#      stub first),
+#   3. waits out a conservative startup grace (the old anti-cheat rationale is
+#      unproven; kept pending real-game hook timing verification),
+#   4. injects zzz-touch-hook.dll with zzz-touch-inject.exe via runtime wine.
 #
 # Usage:
 #   zzz-touch-unlocker [run] [-m 0|1] [--] [game args...]
@@ -403,8 +407,10 @@ cmd_run() {
 
     [ "$NO_INJECT" = 1 ] && { say "--no-inject: leaving the game alone"; return 0; }
 
-    # 2) Wait for the anti-cheat stage (driver load / Unity init) before becoming
-    #    the second client: attaching earlier is what trips HoYoKProtect.
+    # 2) Conservative startup grace before attaching. The old claim that an
+    #    early second client trips HoYoKProtect was withdrawn after the
+    #    2027-01-01 review (see CORRECTION_PLAN.md); the wait is kept pending
+    #    real-game verification of hook arming timing.
     start_ms=$(now_ms)
     while :; do
         kill -0 "$game_pid" 2>/dev/null || {

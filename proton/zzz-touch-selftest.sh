@@ -8,7 +8,7 @@
 #
 #   * prefix hygiene   clean resolves to "no clients", status reports it
 #   * launch ordering  the wrapper starts the game through dwproton and waits
-#   * attach injection second client injects zzz-touch-hook.dll successfully
+#   * attach injection a later Wine client injects zzz-touch-hook.dll successfully
 #   * mode plumbing    zzz-touch-mode.txt reaches the hook (modeSource=FILE)
 #   * logging          hook log lands in the requested directory
 #   * clean            kills the synthetic game, prefix returns to clean
@@ -246,7 +246,7 @@ else
     bad "no hook log under $TMP/logs/logs"
 fi
 
-# second client must not have broken the prefix view
+# later attach client must not break the prefix view
 out=$("${WRAPPER[@]}" status "${COMMON[@]}" 2>&1)
 grep -q "running game pids: .*\b$GAME_PID\b" <<<"$out" && ok "status sees the running target" \
     || { bad "status does not see the running target"; note "$out"; }

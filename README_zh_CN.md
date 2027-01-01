@@ -137,7 +137,7 @@ cmake --build build --config Release --parallel
 
 ## Linux / Proton（dwproton）
 
-Windows 版启动器无法在 Wine/Proton 下工作：它会先挂起子进程再注入，这个子进程就成了该 prefix 的**第二个**客户端，反作弊驱动拿不到首个客户端的初始化握手，游戏会在约 5 秒后静默退出。
+Windows 版启动器故意不放进 Proton 构建产物，并且在检测到 Wine/Proton 时拒绝运行（退出码 4）。这是支持边界，不是技术上的不可能：此前"游戏必须是 wineserver 第一个客户端、否则反作弊驱动不加载"的解释已在 2027-01-01 复核后撤回（见 [proton/README.md](proton/README.md) 与 [CORRECTION_PLAN.md](CORRECTION_PLAN.md)）。在 dwproton/Proton 下，这类游戏需要进程树里有一个活的 `C:\windows\system32\steam.exe` 祖先进程，Proton 内置的 steam stub 会提供它；复核的通过/失败证据记录在 [proton/README.md](proton/README.md)。
 
 因此 Linux 下改由 `proton/zzz-touch-unlocker` 掌控启动顺序，并使用系统里的 dwproton：
 
@@ -146,7 +146,7 @@ Windows 版启动器无法在 Wine/Proton 下工作：它会先挂起子进程�
 dist/proton/zzz-touch-unlocker run -m 1   # 清空 prefix -> 启动游戏 -> 附着 hook
 ```
 
-它先清空 `<compat-data>/pfx` 这个 prefix（游戏必须是首个客户端），通过 `dwproton waitforexitandrun` 启动游戏，等反作弊阶段结束后再用运行时自带的 `wine` 运行 `zzz-touch-inject.exe` 载入 hook。模式由注入器写入 `zzz-touch-mode.txt` 传给 hook，附着过程不需要导入环境变量。另有 `attach`、`clean`、`status` 三个子命令。
+它先清空 `<compat-data>/pfx` 这个 prefix 作为运行卫生（不是因为 HoYoKProtect 要求游戏必须是首个客户端），通过 `dwproton waitforexitandrun` 启动游戏（dwproton 会先启动内置的 `steam.exe` stub），等启动宽限期结束后再用运行时自带的 `wine` 运行 `zzz-touch-inject.exe` 载入 hook。启动宽限默认 6000ms，目前作为 hook 时序的保守等待保留；其"反作弊阶段"的旧依据未经证实。模式由注入器写入 `zzz-touch-mode.txt` 传给 hook，附着过程不需要导入环境变量。另有 `attach`、`clean`、`status` 三个子命令。
 
 默认启动器为 `/usr/bin/dwproton`，运行时根目录为 `/usr/share/steam/compatibilitytools.d/dwproton`，compat data 为 `${XDG_DATA_HOME:-~/.local/share}/proton-pfx/${SteamAppId:-0}`；可用 `ZZZ_DWPROTON`、`ZZZ_PROTON_DIR` 和 `--prefix`/`ZZZ_COMPAT_DATA`/`STEAM_COMPAT_DATA_PATH` 覆盖。游戏路径与区服仍可从 sleepy-launcher 的 `config.json` 获取，但运行时不再读取该配置。日志含义与排障见 [proton/README.md](proton/README.md)；`proton/zzz-touch-selftest.sh` 用合成窗口目标跑通全流程，不需要游戏本体。
 
